@@ -1,0 +1,215 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background: #09090b;
+  color: #f5f3ee;
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid #d9a441;
+  outline-offset: 2px;
+}
+
+@layer components {
+  .field {
+    @apply w-full rounded-md border border-ink-600 bg-ink-800 px-3.5 py-2.5 text-[15px] text-bone placeholder:text-neutral-500;
+  }
+  .field:focus {
+    @apply border-brass outline-none;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-md bg-brass px-4 py-2.5 text-[15px] font-semibold text-ink transition-colors hover:bg-brass-300 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center rounded-md border border-ink-600 px-3.5 py-2 text-sm text-bone transition-colors hover:border-brass hover:text-brass-300;
+  }
+}
+
+/* ───── Animações (Fase 8) ───── */
+@keyframes bm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes bm-snip-a {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(17deg);
+  }
+}
+@keyframes bm-snip-b {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-17deg);
+  }
+}
+@keyframes bm-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes bm-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes bm-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes bm-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(14deg);
+  }
+  40% {
+    transform: rotate(-12deg);
+  }
+  60% {
+    transform: rotate(8deg);
+  }
+  80% {
+    transform: rotate(-4deg);
+  }
+}
+.bm-spin {
+  animation: bm-spin 3.2s linear infinite;
+}
+.bm-snip-a,
+.bm-snip-b {
+  transform-box: view-box;
+  transform-origin: 32px 32px;
+  animation: bm-snip-a 0.38s ease-in-out infinite alternate;
+}
+.bm-snip-b {
+  animation-name: bm-snip-b;
+}
+.bm-pop {
+  animation: bm-pop 0.22s ease-out both;
+}
+.bm-slide-in {
+  animation: bm-slide-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.bm-slide-left {
+  animation: bm-slide-left 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes bm-slide-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+.bm-fade-up {
+  animation: bm-fade-up 0.3s ease-out both;
+}
+.bm-ring {
+  transform-origin: 50% 10%;
+  animation: bm-ring 0.9s ease-in-out;
+}
+/* Texto dos documentos legais */
+.legal-body ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.legal-body strong {
+  color: #f5f3ee;
+}
+.legal-body table {
+  width: 100%;
+  font-size: 14px;
+  border-collapse: collapse;
+}
+.legal-body th,
+.legal-body td {
+  border-top: 1px solid #2a2a31;
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+.legal-body th {
+  color: #a3a3a3;
+  font-weight: 500;
+}
+.legal-body a {
+  color: #e8c27a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Barra de rolagem discreta (menu lateral, painéis) */
+.bm-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #2a2a31 transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Relatórios impressos / PDF: fundo branco, sem menus e filtros. */
+@media print {
+  :root {
+    color-scheme: light;
+  }
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  aside,
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+  .bg-ink-800,
+  .bg-ink-900 {
+    background: #fff !important;
+  }
+  .border-ink-600,
+  .border-ink-700 {
+    border-color: #ccc !important;
+  }
+  .text-neutral-300,
+  .text-neutral-400,
+  .text-neutral-500 {
+    color: #444 !important;
+  }
+  section {
+    break-inside: avoid;
+  }
+}

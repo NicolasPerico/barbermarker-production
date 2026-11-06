@@ -1,0 +1,858 @@
+// BarberMarker — modelo de dados multi-tenant.
+// Regra de ouro: toda tabela de negócio carrega barbershopId e todo índice de listagem começa por ele.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum BarbershopStatus {
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+}
+
+enum MembershipRole {
+  OWNER
+  PROFESSIONAL
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  CANCELED
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELED
+  NO_SHOW
+}
+
+enum SaleStatus {
+  PENDING
+  COMPLETED
+  CANCELED
+}
+
+enum PaymentMethod {
+  CASH
+  PIX
+  DEBIT_CARD
+  CREDIT_CARD
+  OTHER
+}
+
+enum StockMovementType {
+  ENTRY
+  EXIT
+  SALE
+  ADJUSTMENT
+  LOSS
+  RETURN
+  TRANSFER
+}
+
+enum FinancialEntryType {
+  INCOME
+  EXPENSE
+}
+
+enum FinancialEntryStatus {
+  PLANNED
+  PAID
+  CANCELED
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  WHATSAPP
+  PUSH
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  READ
+}
+
+// ───────────────────────── Identidade global ─────────────────────────
+
+model User {
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique // sempre gravado em minúsculas
+  phone           String?   @unique
+  passwordHash    String
+  avatarUrl       String?
+  emailVerifiedAt DateTime?
+  isPlatformAdmin Boolean   @default(false)
+  // e-mails de agendamento (confirmação, cancelamento, lembrete). Segurança e convites sempre vão.
+  notifyByEmail   Boolean   @default(true)
+  failedLogins    Int       @default(0)
+  lockedUntil     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  sessions      Session[]
+  memberships   Membership[]
+  appointments  Appointment[]   @relation("AppointmentClient")
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  emailTokens   EmailToken[]
+  emails        EmailOutbox[]
+  consents      ConsentRecord[]
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique // só o hash do token vai ao banco
+  userAgent String?
+  ip        String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+enum EmailTokenKind {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+model EmailToken {
+  id        String         @id @default(cuid())
+  userId    String
+  kind      EmailTokenKind
+  tokenHash String         @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+}
+
+// ───────────────────────── Barbearias e vínculos ─────────────────────────
+
+model Barbershop {
+  id                     String           @id @default(cuid())
+  name                   String
+  slug                   String           @unique
+  document               String?
+  description            String?
+  logoUrl                String?
+  phone                  String?
+  email                  String?
+  instagram              String?
+  addressLine            String?
+  city                   String?
+  state                  String?
+  postalCode             String?
+  timezone               String           @default("America/Sao_Paulo")
+  status                 BarbershopStatus @default(ACTIVE)
+  // política de cancelamento: antecedência mínima, em minutos
+  cancelMinNoticeMinutes Int              @default(120)
+  // Página pública (Fase 8): imagens são MediaAsset desta barbearia
+  tagline                String?
+  whatsapp               String?
+  facebook               String?
+  tiktok                 String?
+  logoImageId            String?
+  coverImageId           String?
+  galleryIds             String[]         @default([])
+  accentColor            String           @default("brass")
+  amenities              String[]         @default([])
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+
+  memberships    Membership[]
+  groups         PermissionGroup[]
+  invitations    Invitation[]
+  services       Service[]
+  appointments   Appointment[]
+  products       Product[]
+  suppliers      Supplier[]
+  stockMovements StockMovement[]
+  sales          Sale[]
+  finCategories  FinancialCategory[]
+  finEntries     FinancialEntry[]
+  hours          BusinessHours[]
+  timeBlocks     TimeBlock[]
+  auditLogs      AuditLog[]
+  notifications  Notification[]
+  emails         EmailOutbox[]
+  subscription   Subscription?
+  invoices       SubscriptionInvoice[]
+  media          MediaAsset[]
+}
+
+// Imagens enviadas pela barbearia (logo, capa, galeria, fotos da equipe). Guardadas no próprio banco:
+// já vêm reduzidas do navegador (até ~400 KB) e são servidas com cache longo por /api/midia/[id].
+model MediaAsset {
+  id           String   @id @default(cuid())
+  barbershopId String
+  mime         String
+  bytes        Bytes
+  size         Int
+  width        Int?
+  height       Int?
+  createdById  String?
+  createdAt    DateTime @default(now())
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+
+  @@index([barbershopId, createdAt])
+}
+
+model BusinessHours {
+  id           String @id @default(cuid())
+  barbershopId String
+  weekday      Int // 0 = domingo … 6 = sábado
+  opensAt      String // "09:00"
+  closesAt     String // "19:00"
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+
+  @@unique([barbershopId, weekday])
+}
+
+model Membership {
+  id           String           @id @default(cuid())
+  userId       String
+  barbershopId String
+  role         MembershipRole
+  status       MembershipStatus @default(ACTIVE)
+  displayName  String?
+  bio          String?
+  photoId      String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+
+  groups       MembershipGroup[]
+  overrides    MembershipPermission[]
+  schedules    WorkSchedule[]
+  timeBlocks   TimeBlock[]
+  services     ServiceProfessional[]
+  appointments Appointment[]          @relation("AppointmentProfessional")
+  sales        Sale[]                 @relation("SaleProfessional")
+
+  @@unique([userId, barbershopId])
+  @@index([barbershopId, status])
+}
+
+// ───────────────────────── Permissões ─────────────────────────
+
+// Catálogo central, mantido pela plataforma (seed). Donos não criam códigos.
+model Permission {
+  id          String @id @default(cuid())
+  code        String @unique // ex.: "agenda.view"
+  module      String
+  description String
+
+  groupItems GroupPermission[]
+  overrides  MembershipPermission[]
+}
+
+model PermissionGroup {
+  id           String   @id @default(cuid())
+  barbershopId String
+  name         String
+  description  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  barbershop  Barbershop        @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  permissions GroupPermission[]
+  members     MembershipGroup[]
+  invitations InvitationGroup[]
+
+  @@unique([barbershopId, name])
+}
+
+model GroupPermission {
+  groupId      String
+  permissionId String
+
+  group      PermissionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  permission Permission      @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, permissionId])
+}
+
+model MembershipGroup {
+  membershipId String
+  groupId      String
+
+  membership Membership      @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  group      PermissionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, groupId])
+}
+
+// Permissão individual: allow=true concede, allow=false nega (e vence os grupos).
+model MembershipPermission {
+  membershipId String
+  permissionId String
+  allow        Boolean
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, permissionId])
+}
+
+model Invitation {
+  id           String           @id @default(cuid())
+  barbershopId String
+  email        String
+  role         MembershipRole   @default(PROFESSIONAL)
+  tokenHash    String           @unique
+  status       InvitationStatus @default(PENDING)
+  invitedById  String
+  expiresAt    DateTime
+  acceptedAt   DateTime?
+  createdAt    DateTime         @default(now())
+
+  barbershop Barbershop        @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  groups     InvitationGroup[]
+
+  @@index([barbershopId, status])
+  @@index([email])
+}
+
+model InvitationGroup {
+  invitationId String
+  groupId      String
+
+  invitation Invitation      @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  group      PermissionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([invitationId, groupId])
+}
+
+// ───────────────────────── Serviços e agenda ─────────────────────────
+
+model Service {
+  id              String   @id @default(cuid())
+  barbershopId    String
+  name            String
+  description     String?
+  category        String?
+  priceCents      Int
+  durationMinutes Int
+  imageUrl        String?
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  barbershop    Barbershop            @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  professionals ServiceProfessional[]
+  appointments  Appointment[]
+  saleItems     SaleItem[]
+
+  @@index([barbershopId, active])
+}
+
+model ServiceProfessional {
+  serviceId    String
+  membershipId String
+
+  service    Service    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@id([serviceId, membershipId])
+}
+
+// Expediente semanal do profissional (pode haver mais de uma faixa por dia: antes e depois do almoço).
+model WorkSchedule {
+  id           String @id @default(cuid())
+  membershipId String
+  weekday      Int
+  startsAt     String // "09:00"
+  endsAt       String // "12:00"
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([membershipId, weekday])
+}
+
+// Bloqueios pontuais: folga, férias, feriado. membershipId nulo = barbearia inteira.
+model TimeBlock {
+  id           String   @id @default(cuid())
+  barbershopId String
+  membershipId String?
+  startsAt     DateTime
+  endsAt       DateTime
+  reason       String?
+  createdAt    DateTime @default(now())
+
+  barbershop Barbershop  @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  membership Membership? @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([barbershopId, startsAt])
+  @@index([membershipId, startsAt])
+}
+
+model Appointment {
+  id                 String            @id @default(cuid())
+  barbershopId       String
+  clientId           String
+  professionalId     String
+  serviceId          String
+  startsAt           DateTime
+  endsAt             DateTime
+  status             AppointmentStatus @default(CONFIRMED)
+  // fotografia do momento: mudar o preço do serviço não reescreve o histórico
+  priceCentsSnapshot Int
+  durationSnapshot   Int
+  notes              String?
+  canceledById       String?
+  canceledAt         DateTime?
+  cancelReason       String?
+  // preenchido quando o lembrete é enfileirado: um lembrete só por agendamento
+  reminderSentAt     DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  barbershop   Barbershop           @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  client       User                 @relation("AppointmentClient", fields: [clientId], references: [id])
+  professional Membership           @relation("AppointmentProfessional", fields: [professionalId], references: [id])
+  service      Service              @relation(fields: [serviceId], references: [id])
+  history      AppointmentHistory[]
+  sale         Sale?
+  // IMPORTANTE: a garantia final contra reservas duplicadas é uma exclusion constraint
+  // do PostgreSQL (ver prisma/manual/appointment_no_overlap.sql), não só código de aplicação.
+
+  @@index([barbershopId, startsAt])
+  @@index([professionalId, startsAt])
+  @@index([clientId, startsAt])
+  @@index([status, startsAt])
+}
+
+model AppointmentHistory {
+  id            String             @id @default(cuid())
+  appointmentId String
+  fromStatus    AppointmentStatus?
+  toStatus      AppointmentStatus
+  actorId       String?
+  note          String?
+  createdAt     DateTime           @default(now())
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@index([appointmentId])
+}
+
+// ───────────────────────── Produtos e estoque ─────────────────────────
+
+model Supplier {
+  id           String  @id @default(cuid())
+  barbershopId String
+  name         String
+  contact      String?
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  products   Product[]
+
+  @@index([barbershopId])
+}
+
+model Product {
+  id            String   @id @default(cuid())
+  barbershopId  String
+  supplierId    String?
+  name          String
+  internalCode  String?
+  barcode       String?
+  description   String?
+  category      String?
+  costCents     Int      @default(0)
+  priceCents    Int
+  stockQuantity Int      @default(0)
+  minStock      Int      @default(0)
+  unit          String   @default("un")
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  barbershop Barbershop      @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  supplier   Supplier?       @relation(fields: [supplierId], references: [id])
+  movements  StockMovement[]
+  saleItems  SaleItem[]
+
+  @@unique([barbershopId, internalCode])
+  @@index([barbershopId, active])
+  @@index([barbershopId, barcode])
+}
+
+model StockMovement {
+  id           String            @id @default(cuid())
+  barbershopId String
+  productId    String
+  type         StockMovementType
+  quantity     Int // delta com sinal: positivo entra, negativo sai (a soma das movimentações é o estoque)
+  reason       String?
+  actorId      String
+  saleId       String?
+  createdAt    DateTime          @default(now())
+
+  barbershop Barbershop @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id])
+
+  @@index([barbershopId, productId, createdAt])
+}
+
+// ───────────────────────── Vendas ─────────────────────────
+
+model Sale {
+  id             String     @id @default(cuid())
+  barbershopId   String
+  appointmentId  String?    @unique
+  professionalId String
+  clientId       String?
+  status         SaleStatus @default(PENDING)
+  subtotalCents  Int
+  discountCents  Int        @default(0)
+  surchargeCents Int        @default(0)
+  totalCents     Int
+  createdById    String
+  finalizedById  String?
+  finalizedAt    DateTime? // não nulo = já finalizada; impede finalizar duas vezes
+  createdAt      DateTime   @default(now())
+
+  barbershop   Barbershop    @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  professional Membership    @relation("SaleProfessional", fields: [professionalId], references: [id])
+  appointment  Appointment?  @relation(fields: [appointmentId], references: [id])
+  items        SaleItem[]
+  payments     SalePayment[]
+
+  @@index([barbershopId, status, createdAt])
+  @@index([barbershopId, status, finalizedAt])
+  @@index([professionalId, createdAt])
+}
+
+model SaleItem {
+  id             String  @id @default(cuid())
+  saleId         String
+  serviceId      String?
+  productId      String?
+  description    String
+  quantity       Int     @default(1)
+  unitPriceCents Int
+  // custo do produto no momento da venda: o lucro estimado não muda se o custo for atualizado depois
+  unitCostCents  Int     @default(0)
+  totalCents     Int
+
+  sale    Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  service Service? @relation(fields: [serviceId], references: [id])
+  product Product? @relation(fields: [productId], references: [id])
+
+  @@index([saleId])
+}
+
+model SalePayment {
+  id          String        @id @default(cuid())
+  saleId      String
+  method      PaymentMethod
+  amountCents Int
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+}
+
+// ───────────────────────── Financeiro ─────────────────────────
+
+model FinancialCategory {
+  id           String             @id @default(cuid())
+  barbershopId String
+  name         String
+  type         FinancialEntryType
+
+  barbershop Barbershop       @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  entries    FinancialEntry[]
+
+  @@unique([barbershopId, name, type])
+}
+
+// Distinção exigida pela especificação:
+// dueDate = competência/vencimento (faturamento), paidAt = caixa (recebimento/pagamento).
+model FinancialEntry {
+  id           String               @id @default(cuid())
+  barbershopId String
+  categoryId   String?
+  type         FinancialEntryType
+  status       FinancialEntryStatus @default(PLANNED)
+  description  String
+  amountCents  Int
+  method       PaymentMethod?
+  dueDate      DateTime
+  paidAt       DateTime?
+  saleId       String?              @unique
+  createdById  String
+  createdAt    DateTime             @default(now())
+
+  barbershop Barbershop         @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  category   FinancialCategory? @relation(fields: [categoryId], references: [id])
+
+  @@index([barbershopId, dueDate])
+  @@index([barbershopId, paidAt])
+  @@index([barbershopId, status, type])
+}
+
+// ───────────────────────── Notificações e auditoria ─────────────────────────
+
+model Notification {
+  id           String              @id @default(cuid())
+  barbershopId String?
+  userId       String
+  channel      NotificationChannel @default(IN_APP)
+  event        String
+  title        String
+  body         String
+  status       NotificationStatus  @default(PENDING)
+  // evita envio duplicado do mesmo evento para o mesmo destino
+  dedupeKey    String?
+  attempts     Int                 @default(0)
+  sentAt       DateTime?
+  readAt       DateTime?
+  // para onde a notificação leva ao ser clicada (caminho interno)
+  link         String?
+  createdAt    DateTime            @default(now())
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  barbershop Barbershop? @relation(fields: [barbershopId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, channel, dedupeKey])
+  @@index([userId, status, createdAt])
+  @@index([userId, channel, readAt])
+}
+
+// Somente inserção: o código da aplicação nunca faz update/delete aqui.
+// Em produção, revogue UPDATE/DELETE desta tabela para o usuário do app.
+model AuditLog {
+  id           String   @id @default(cuid())
+  barbershopId String?
+  actorId      String?
+  action       String // ex.: "permission.override.set"
+  resourceType String
+  resourceId   String?
+  before       Json?
+  after        Json?
+  ip           String?
+  createdAt    DateTime @default(now())
+
+  barbershop Barbershop? @relation(fields: [barbershopId], references: [id], onDelete: SetNull)
+  actor      User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([barbershopId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+// ───────────────────────── Fila de e-mails ─────────────────────────
+
+enum EmailStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+}
+
+// Outbox transacional: o e-mail é gravado na MESMA transação do evento (convite, agendamento…)
+// e um processo separado envia. Se o envio falhar, o evento continua valendo e o e-mail tenta de novo.
+model EmailOutbox {
+  id            String      @id @default(cuid())
+  barbershopId  String?
+  userId        String?
+  toEmail       String
+  template      String
+  subject       String
+  textBody      String
+  htmlBody      String
+  // corpo com link de uso único (senha, verificação): apagado depois do envio
+  sensitive     Boolean     @default(false)
+  dedupeKey     String?     @unique
+  status        EmailStatus @default(PENDING)
+  attempts      Int         @default(0)
+  lastError     String?
+  nextAttemptAt DateTime    @default(now())
+  lockedAt      DateTime?
+  sentAt        DateTime?
+  providerId    String?
+  createdAt     DateTime    @default(now())
+
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  barbershop Barbershop? @relation(fields: [barbershopId], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+  @@index([barbershopId, createdAt])
+  @@index([userId, createdAt])
+}
+
+// ───────────────────────── Planos e assinaturas ─────────────────────────
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  CANCELED
+}
+
+enum InvoiceStatus {
+  OPEN
+  PAID
+  VOID
+}
+
+// Planos são mantidos pela plataforma (seed + tela de administração). Limite nulo = ilimitado.
+model Plan {
+  id                      String   @id @default(cuid())
+  code                    String   @unique
+  name                    String
+  description             String?
+  priceCents              Int // preço mensal
+  maxProfessionals        Int?
+  maxAppointmentsPerMonth Int?
+  maxProducts             Int?
+  // recursos liberados: códigos de src/lib/billing/features.ts
+  features                String[]
+  isDefault               Boolean  @default(false) // plano de quem acaba de ser criado (período de teste)
+  active                  Boolean  @default(true) // inativo = não aparece para novas assinaturas
+  sortOrder               Int      @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  subscriptions Subscription[]
+  invoices      SubscriptionInvoice[]
+}
+
+// Uma assinatura por barbearia. O acesso (teste, ativo, carência, só consulta) é calculado pelas datas.
+model Subscription {
+  id                    String             @id @default(cuid())
+  barbershopId          String             @unique
+  planId                String
+  status                SubscriptionStatus @default(TRIALING)
+  trialEndsAt           DateTime?
+  currentPeriodEnd      DateTime?
+  canceledAt            DateTime?
+  // Cobrança automática (Fase 9): cliente e assinatura no gateway (Asaas). Nulos = cobrança manual.
+  gateway               String?
+  gatewayCustomerId     String?
+  gatewaySubscriptionId String?            @unique
+  billingDocument       String? // CPF ou CNPJ, só dígitos
+  billingEmail          String?
+  // Cancelada pelo dono: vale até o fim do período pago, sem carência e sem nova cobrança.
+  cancelAtPeriodEnd     Boolean            @default(false)
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  barbershop Barbershop            @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  plan       Plan                  @relation(fields: [planId], references: [id])
+  invoices   SubscriptionInvoice[]
+
+  @@index([status, currentPeriodEnd])
+  @@index([status, trialEndsAt])
+}
+
+// Cobrança da assinatura: manual (administrador registra) ou automática (fatura do gateway).
+// Fatura do gateway nasce OPEN, sem período; o período é preenchido quando o pagamento é confirmado.
+model SubscriptionInvoice {
+  id               String         @id @default(cuid())
+  barbershopId     String
+  subscriptionId   String
+  planId           String
+  amountCents      Int
+  months           Int
+  periodStart      DateTime?
+  periodEnd        DateTime?
+  status           InvoiceStatus  @default(PAID)
+  method           PaymentMethod?
+  reference        String?
+  paidAt           DateTime?
+  createdById      String? // nulo = criada pelo gateway
+  gatewayPaymentId String?        @unique
+  gatewayStatus    String?
+  dueDate          DateTime?
+  invoiceUrl       String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @default(now()) @updatedAt
+
+  barbershop   Barbershop   @relation(fields: [barbershopId], references: [id], onDelete: Cascade)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  plan         Plan         @relation(fields: [planId], references: [id])
+
+  @@index([barbershopId, createdAt])
+  @@index([status, dueDate])
+}
+
+// Eventos recebidos do gateway (webhook). O id do evento é a chave: o mesmo aviso nunca é processado duas vezes.
+model PaymentEvent {
+  id          String    @id // id do evento no gateway (ex.: evt_...)
+  gateway     String
+  type        String
+  paymentId   String?
+  payload     Json
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  error       String?
+
+  @@index([paymentId])
+  @@index([receivedAt])
+}
+
+// ───────────────────────── Escala ─────────────────────────
+
+// Limitador de taxa compartilhado entre instâncias. A chave é um hash (não guarda IP nem e-mail).
+model RateLimitBucket {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
+// ───────────────────────── LGPD ─────────────────────────
+
+// Prova do aceite dos Termos e da Política de Privacidade: qual versão, quando, de onde.
+// Fica guardado mesmo se a conta for excluída (anonimizada): é a base legal do que foi feito antes.
+model ConsentRecord {
+  id         String   @id @default(cuid())
+  userId     String
+  document   String // "terms" | "privacy"
+  version    String
+  acceptedAt DateTime @default(now())
+  ip         String?
+  userAgent  String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, document, acceptedAt])
+}
