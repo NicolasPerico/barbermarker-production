@@ -142,16 +142,25 @@ export function GlobalLoader() {
 
 /** Tesoura que abre e fecha: cada metade é uma alavanca que gira em torno do pino central. */
 function Scissors({ className = "" }: { className?: string }) {
-  const half = (handleY: number, tipY: number) => (
-    <>
-      <circle cx="13" cy={handleY} r="6" fill="none" stroke="currentColor" strokeWidth="3" />
-      <path d={`M18 ${handleY + (handleY > 32 ? -2.5 : 2.5)} L32 32 L57 ${tipY}`} fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" />
-    </>
-  );
+  const half = (handleY: number, tipY: number) => {
+    // A haste encontra a borda do aro na direção do pino, sem formar um cotovelo.
+    const dx = 32 - 13;
+    const dy = 32 - handleY;
+    const distance = Math.hypot(dx, dy);
+    const startX = 13 + (dx / distance) * 7;
+    const startY = handleY + (dy / distance) * 7;
+
+    return (
+      <>
+        <circle cx="13" cy={handleY} r="6" fill="none" stroke="currentColor" strokeWidth="3" />
+        <path d={`M${startX} ${startY} L32 32 L57 ${tipY}`} fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" />
+      </>
+    );
+  };
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden>
-      <g className="bm-snip-a">{half(41, 22)}</g>
-      <g className="bm-snip-b">{half(23, 42)}</g>
+      <g className="bm-snip-a">{half(47, 22)}</g>
+      <g className="bm-snip-b">{half(17, 42)}</g>
       <circle cx="32" cy="32" r="2.2" fill="#09090B" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   );

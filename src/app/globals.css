@@ -13,8 +13,34 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid #d9a441;
+  outline: 2px solid #ffaa70;
   outline-offset: 2px;
+}
+
+.login-gradient {
+  width: calc(100% * 1.05 / 2.05);
+  background: radial-gradient(ellipse at 20% 35%, #f5f9ff, #000000 65%);
+}
+
+.login-gradient-shade {
+  background: linear-gradient(
+    to right,
+    rgba(9, 9, 11, 0.16) 0%,
+    rgba(9, 9, 11, 0.16) 55%,
+    rgba(9, 9, 11, 0.3) 70%,
+    rgba(9, 9, 11, 0.7) 86%,
+    #09090b 100%
+  );
+}
+
+.auth-layout:has(.login-gradient) .auth-brand {
+  border-right-color: transparent;
+  background: transparent;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+
+.auth-layout:has(.login-gradient) .auth-brand p {
+  color: #f5f3ee;
 }
 
 @layer components {
@@ -25,7 +51,7 @@ body {
     @apply border-brass outline-none;
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center rounded-md bg-brass px-4 py-2.5 text-[15px] font-semibold text-ink transition-colors hover:bg-brass-300 disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex items-center justify-center rounded-md bg-brass px-4 py-2.5 text-[15px] font-semibold text-ink transition-colors hover:bg-brass-700 disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-ghost {
     @apply inline-flex items-center justify-center rounded-md border border-ink-600 px-3.5 py-2 text-sm text-bone transition-colors hover:border-brass hover:text-brass-300;
@@ -163,7 +189,7 @@ body {
   font-weight: 500;
 }
 .legal-body a {
-  color: #e8c27a;
+  color: #ffaa70;
   text-decoration: underline;
   text-underline-offset: 3px;
 }

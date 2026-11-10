@@ -3,8 +3,8 @@ import { Logo } from "@/components/brand/Logo";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <main className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-      <section className="relative hidden overflow-hidden border-r border-ink-700 bg-ink-900 p-12 lg:flex lg:flex-col lg:justify-between">
+    <main className="auth-layout relative isolate grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
+      <section className="auth-brand relative hidden overflow-hidden border-r border-ink-700 bg-ink-900 p-12 lg:flex lg:flex-col lg:justify-between">
         <Logo />
         <div className="max-w-md">
           <h1 className="font-display text-6xl font-bold leading-[0.95] text-bone">
@@ -15,11 +15,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </p>
         </div>
         <p className="text-sm text-neutral-500">NPEX Digital Solutions</p>
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-24 top-0 h-full w-48 -skew-x-12 opacity-[0.07]"
-          style={{ background: "repeating-linear-gradient(135deg,#D9A441 0 18px,transparent 18px 44px)" }}
-        />
       </section>
       <section className="flex items-center justify-center px-5 py-12">
         <div className="w-full max-w-sm">

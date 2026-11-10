@@ -6,7 +6,7 @@ const config: Config = {
     extend: {
       colors: {
         ink: { DEFAULT: "#09090B", 900: "#09090B", 800: "#131316", 700: "#1C1C21", 600: "#2A2A31" },
-        brass: { DEFAULT: "#D9A441", 300: "#E8C27A", 500: "#D9A441", 700: "#A87A22" },
+        brass: { DEFAULT: "#FF7518", 300: "#FFAA70", 500: "#FF7518", 700: "#E9630C" },
         bone: "#F5F3EE",
       },
       fontFamily: {
