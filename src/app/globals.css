@@ -43,6 +43,16 @@ body {
   color: #f5f3ee;
 }
 
+.auth-layout:has(.kinetic-about-trigger) .auth-brand {
+  padding-top: 112px;
+}
+
+@media (max-width: 1023px) {
+  .auth-layout:has(.kinetic-about-trigger) > section:last-child {
+    padding-top: 100px;
+  }
+}
+
 @layer components {
   .field {
     @apply w-full rounded-md border border-ink-600 bg-ink-800 px-3.5 py-2.5 text-[15px] text-bone placeholder:text-neutral-500;

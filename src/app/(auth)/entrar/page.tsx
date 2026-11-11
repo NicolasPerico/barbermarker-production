@@ -3,6 +3,7 @@ import Link from "next/link";
 import { safeNext } from "@/lib/safe-redirect";
 import { LoginForm } from "./LoginForm";
 import { LoginBackground } from "./LoginBackground";
+import { Component as AboutNavigation } from "@/components/ui/sterling-gate-kinetic-navigation";
 
 export const metadata: Metadata = { title: "Entrar" };
 
@@ -14,6 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <LoginBackground />
+      <AboutNavigation />
       <h2 className="font-display text-4xl font-bold">Entrar</h2>
       <p className="mt-2 text-neutral-400">Acesse sua conta para ver a agenda.</p>
       {sp.conta === "excluida" && (
