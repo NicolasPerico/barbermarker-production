@@ -39,10 +39,12 @@ export default async function PanelPage() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-5 py-10">
-      <header className="flex items-center justify-between">
-        <Logo />
-        <div className="flex flex-wrap gap-2">
+    <>
+      <header className="grid items-center gap-5 border-b border-ink-700 px-5 py-6 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <Link href="/painel" aria-label="Início" className="justify-self-start">
+          <Logo compact />
+        </Link>
+        <nav aria-label="Painel" className="flex flex-wrap items-center justify-center gap-2 xl:col-start-2">
           <Link href="/meus-agendamentos" className="btn-ghost">Meus agendamentos</Link>
           <Link href="/notificacoes" className="btn-ghost">Notificações</Link>
           <Link href="/conta" className="btn-ghost">Minha conta</Link>
@@ -52,10 +54,11 @@ export default async function PanelPage() {
           <form action={logout}>
             <button className="btn-ghost">Sair</button>
           </form>
-        </div>
+        </nav>
       </header>
 
-      <h1 className="mt-14 font-display text-4xl font-bold">Olá, {user.name.split(" ")[0]}</h1>
+      <main className="mx-auto max-w-3xl px-5 py-10">
+      <h1 className="font-display text-4xl font-bold">Olá, {user.name.split(" ")[0]}</h1>
 
       {memberships.length === 0 ? (
         <div className="mt-8 rounded-lg border border-dashed border-ink-600 p-8">
@@ -86,6 +89,7 @@ export default async function PanelPage() {
           ))}
         </ul>
       )}
-    </main>
+      </main>
+    </>
   );
 }
