@@ -3,8 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
-import { logout } from "@/app/actions/auth";
 import { Logo } from "@/components/brand/Logo";
+import { PanelNav } from "@/components/layout/PanelNav";
 import { ConsentWall } from "@/components/legal/ConsentWall";
 import { LegalFooter } from "@/components/legal/LegalFooter";
 import { pendingConsents } from "@/server/privacy";
@@ -40,21 +40,11 @@ export default async function PanelPage() {
 
   return (
     <>
-      <header className="grid items-center gap-5 border-b border-ink-700 px-5 py-6 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-        <Link href="/painel" aria-label="Início" className="justify-self-start">
+      <header className="flex flex-wrap items-center gap-5 border-b border-ink-700 px-5 py-6">
+        <Link href="/painel" aria-label="Início">
           <Logo compact />
         </Link>
-        <nav aria-label="Painel" className="flex flex-wrap items-center justify-center gap-2 xl:col-start-2">
-          <Link href="/meus-agendamentos" className="btn-ghost">Meus agendamentos</Link>
-          <Link href="/notificacoes" className="btn-ghost">Notificações</Link>
-          <Link href="/conta" className="btn-ghost">Minha conta</Link>
-          {user.isPlatformAdmin && (
-            <Link href="/admin" className="btn-ghost">Administração</Link>
-          )}
-          <form action={logout}>
-            <button className="btn-ghost">Sair</button>
-          </form>
-        </nav>
+        <PanelNav isPlatformAdmin={user.isPlatformAdmin} />
       </header>
 
       <main className="mx-auto max-w-3xl px-5 py-10">
