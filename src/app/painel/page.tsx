@@ -8,6 +8,8 @@ import { PanelNav } from "@/components/layout/PanelNav";
 import { ConsentWall } from "@/components/legal/ConsentWall";
 import { LegalFooter } from "@/components/legal/LegalFooter";
 import { pendingConsents } from "@/server/privacy";
+import { ProjectDeck } from "@/components/ui/scroll-stacking-cards";
+import { mediaUrl } from "@/lib/shop/media";
 
 export const metadata: Metadata = { title: "Suas barbearias" };
 
@@ -17,7 +19,7 @@ export default async function PanelPage() {
 
   const memberships = await db.membership.findMany({
     where: { userId: user.id, status: "ACTIVE", barbershop: { status: "ACTIVE" } },
-    include: { barbershop: { select: { name: true, slug: true, city: true } } },
+    include: { barbershop: { select: { name: true, slug: true, city: true, state: true, coverImageId: true, logoImageId: true } } },
     orderBy: { createdAt: "asc" },
   });
 
@@ -47,11 +49,14 @@ export default async function PanelPage() {
         <PanelNav isPlatformAdmin={user.isPlatformAdmin} />
       </header>
 
-      <main className="mx-auto max-w-3xl px-5 py-10">
+      <main className="w-full">
+      <div className="mx-auto max-w-6xl px-5 pt-10">
       <h1 className="font-display text-4xl font-bold">Olá, {user.name.split(" ")[0]}</h1>
+      <p className="mt-2 text-neutral-400">{memberships.length ? "Escolha a barbearia que deseja acessar." : "Suas barbearias aparecem aqui."}</p>
+      </div>
 
       {memberships.length === 0 ? (
-        <div className="mt-8 rounded-lg border border-dashed border-ink-600 p-8">
+        <div className="mx-auto mt-8 max-w-3xl rounded-lg border border-dashed border-ink-600 p-8">
           <p className="text-lg text-bone">Você ainda não está em nenhuma barbearia.</p>
           <p className="mt-2 text-neutral-400">
             Para trabalhar em uma, peça o link de convite ao proprietário. Para cortar o cabelo,{" "}
@@ -59,25 +64,13 @@ export default async function PanelPage() {
           </p>
         </div>
       ) : (
-        <ul className="mt-8 grid gap-3">
-          {memberships.map((m) => (
-            <li key={m.id}>
-              <Link
-                href={`/b/${m.barbershop.slug}`}
-                className="flex items-center justify-between rounded-lg border border-ink-600 bg-ink-800 px-5 py-4 transition-colors hover:border-brass"
-              >
-                <span>
-                  <span className="block text-lg font-semibold">{m.barbershop.name}</span>
-                  <span className="text-sm text-neutral-400">
-                    {m.role === "OWNER" ? "Proprietário" : "Profissional"}
-                    {m.barbershop.city ? `, ${m.barbershop.city}` : ""}
-                  </span>
-                </span>
-                <span aria-hidden className="text-brass-300">Abrir</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <ProjectDeck projects={memberships.map((m) => ({
+          name: m.barbershop.name,
+          location: [m.barbershop.city, m.barbershop.state].filter(Boolean).join(" / ") || "Localização não informada",
+          role: m.role === "OWNER" ? "Proprietário" : "Profissional",
+          url: `/b/${m.barbershop.slug}`,
+          image: mediaUrl(m.barbershop.coverImageId ?? m.barbershop.logoImageId),
+        }))} />
       )}
       </main>
     </>

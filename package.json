@@ -21,6 +21,8 @@
     "@shadergradient/react": "^2.4.20",
     "bcryptjs": "^2.4.3",
     "camera-controls": "^3.1.2",
+    "lucide-react": "^1.72.0",
+    "motion": "^14.13.0",
     "next": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
