@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth/session";
 import { Logo } from "@/components/brand/Logo";
-import { PanelNav } from "@/components/layout/PanelNav";
+import { AppHeader } from "@/components/layout/AppHeader";
 import { ConsentWall } from "@/components/legal/ConsentWall";
 import { LegalFooter } from "@/components/legal/LegalFooter";
 import { pendingConsents } from "@/server/privacy";
@@ -40,12 +40,7 @@ export default async function PanelPage() {
 
   return (
     <>
-      <header className="flex flex-wrap items-center gap-5 border-b border-ink-700 px-5 py-6">
-        <Link href="/painel" aria-label="Início">
-          <Logo compact />
-        </Link>
-        <PanelNav isPlatformAdmin={user.isPlatformAdmin} />
-      </header>
+      <AppHeader user={user} />
 
       <main className="mx-auto max-w-3xl px-5 py-10">
       <h1 className="font-display text-4xl font-bold">Olá, {user.name.split(" ")[0]}</h1>
