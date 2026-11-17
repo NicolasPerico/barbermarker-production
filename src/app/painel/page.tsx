@@ -8,12 +8,15 @@ import { PanelNav } from "@/components/layout/PanelNav";
 import { ConsentWall } from "@/components/legal/ConsentWall";
 import { LegalFooter } from "@/components/legal/LegalFooter";
 import { pendingConsents } from "@/server/privacy";
+import { pendingInvitationsFor } from "@/server/invitations";
+import { PendingInvites } from "@/components/invites/PendingInvites";
 
 export const metadata: Metadata = { title: "Suas barbearias" };
 
-export default async function PanelPage() {
+export default async function PanelPage({ searchParams }: { searchParams: Promise<{ convite?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/entrar");
+  const sp = await searchParams;
 
   const memberships = await db.membership.findMany({
     where: { userId: user.id, status: "ACTIVE", barbershop: { status: "ACTIVE" } },
@@ -33,7 +36,9 @@ export default async function PanelPage() {
   }
 
   // Cliente (sem vínculo) vai para os próprios agendamentos; quem tem um único vínculo vai direto para a barbearia.
-  if (!user.isPlatformAdmin) {
+  // Com convite pendente (ou erro ao aceitar), fica aqui para a pessoa ver e responder.
+  const invites = await pendingInvitationsFor(user.email);
+  if (!user.isPlatformAdmin && invites.length === 0 && !sp.convite) {
     if (memberships.length === 0) redirect("/meus-agendamentos");
     if (memberships.length === 1) redirect(`/b/${memberships[0].barbershop.slug}`);
   }
@@ -49,6 +54,7 @@ export default async function PanelPage() {
 
       <main className="mx-auto max-w-3xl px-5 py-10">
       <h1 className="font-display text-4xl font-bold">Olá, {user.name.split(" ")[0]}</h1>
+      <PendingInvites user={user} back="/painel" error={sp.convite} />
 
       {memberships.length === 0 ? (
         <div className="mt-8 rounded-lg border border-dashed border-ink-600 p-8">

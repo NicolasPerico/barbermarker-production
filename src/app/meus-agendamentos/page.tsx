@@ -10,6 +10,7 @@ import { statusErrorMessage } from "@/server/appointments";
 import { appointmentCalendarEvent } from "@/server/calendar";
 import { googleCalendarUrl } from "@/lib/integrations";
 import { ClientShell } from "@/components/layout/ClientShell";
+import { PendingInvites } from "@/components/invites/PendingInvites";
 import { cancelMyAppointmentAction } from "./actions";
 
 export const metadata: Metadata = { title: "Meus agendamentos" };
@@ -17,7 +18,7 @@ export const metadata: Metadata = { title: "Meus agendamentos" };
 export default async function MyAppointmentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ novo?: string; cancelado?: string; erro?: string }>;
+  searchParams: Promise<{ novo?: string; cancelado?: string; erro?: string; convite?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/entrar?next=/meus-agendamentos");
@@ -55,6 +56,7 @@ export default async function MyAppointmentsPage({
   return (
     <ClientShell>
       <h1 className="font-display text-4xl font-bold">Meus agendamentos</h1>
+      <PendingInvites user={user} back="/meus-agendamentos" error={sp.convite} />
 
       {sp.novo && (
         <p role="status" className="mt-6 rounded-md border border-brass/40 bg-brass/10 px-3.5 py-2.5 text-sm text-brass-300">

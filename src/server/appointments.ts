@@ -190,14 +190,15 @@ async function apply(appt: Loaded, to: Status, actorId: string, now: Date, note?
     if (to === "CANCELED") {
       const tz = appt.barbershop.timezone;
       const body = `${appt.service.name} na ${appt.barbershop.name}, ${fmtDayShort(appt.startsAt, tz)} às ${fmtTime(appt.startsAt, tz)}.`;
-      const recipients = [appt.clientId, appt.professional.userId].filter((u) => u !== actorId);
+      // Todos os envolvidos são avisados, inclusive quem cancelou (fica como comprovante do cancelamento).
+      const recipients = [appt.clientId, appt.professional.userId];
       emails = await notifyUsers(
         tx,
         [...new Set(recipients)].map((userId) => ({
           userId,
           barbershopId: appt.barbershopId,
           event: "appointment.canceled",
-          title: "Agendamento cancelado",
+          title: userId === actorId ? "Você cancelou um agendamento" : "Agendamento cancelado",
           body,
           dedupeKey: `appt:${appt.id}:canceled`,
           email: {
