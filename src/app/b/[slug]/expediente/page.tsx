@@ -3,15 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireTenant } from "@/lib/tenant/guard";
-import { WEEKDAYS, fmtDayShort, fmtTime } from "@/lib/format";
+import { fmtDayShort, fmtTime } from "@/lib/format";
 import { todayIn } from "@/lib/scheduling/time";
 import { ActionForm } from "@/components/forms/ActionForm";
+import { WeekHoursEditor } from "@/components/schedule/WeekHoursEditor";
 import { createBlockAction, deleteBlockAction, saveScheduleAction, saveShopHoursAction } from "./actions";
 
 export const metadata: Metadata = { title: "Expediente" };
 
-// Semana começando na segunda, como o barbeiro pensa a escala.
-const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export default async function SchedulePage({
   params,
@@ -51,8 +50,10 @@ export default async function SchedulePage({
       orderBy: { startsAt: "asc" },
       take: 50,
     }),
-    canAll ? db.businessHours.findMany({ where: { barbershopId: t.barbershopId } }) : Promise.resolve([]),
+    // Também serve de referência para o botão "usar horário da barbearia" na escala.
+    db.businessHours.findMany({ where: { barbershopId: t.barbershopId } }),
   ]);
+  const shopHoursRef = hours;
 
   const byDay = new Map<number, { startsAt: string; endsAt: string }[]>();
   for (const s of [...schedule].sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
@@ -87,27 +88,17 @@ export default async function SchedulePage({
         <section className="mt-8 rounded-lg border border-ink-600 bg-ink-800 p-6">
           <h2 className="text-xl font-semibold">Escala da semana</h2>
           <p className="mt-1 text-sm text-neutral-400">
-            Use a segunda faixa para separar o almoço. Dia sem horário é folga.
+            Marque os dias de trabalho e escolha um horário pronto, ou ajuste um dia e copie para os outros. A “volta”
+            separa o almoço (deixe em branco se for corrido). Dia desmarcado é folga.
           </p>
-          <ActionForm action={saveScheduleAction} submitLabel="Salvar expediente" className="mt-5 grid gap-4">
+          <ActionForm key={targetId} action={saveScheduleAction} submitLabel="Salvar expediente" className="mt-5 grid gap-4">
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="membershipId" value={targetId} />
-            {DAY_ORDER.map((d) => {
-              const ranges = byDay.get(d) ?? [];
-              return (
-                <fieldset key={d} className="grid items-center gap-2 sm:grid-cols-[110px_1fr_1fr]">
-                  <legend className="sr-only">{WEEKDAYS[d]}</legend>
-                  <span aria-hidden className="text-[15px] font-semibold">{WEEKDAYS[d]}</span>
-                  {[0, 1].map((i) => (
-                    <span key={i} className="flex items-center gap-2">
-                      <input type="time" name={`s-${d}-${i}`} defaultValue={ranges[i]?.startsAt} aria-label={`${WEEKDAYS[d]}, faixa ${i + 1}, início`} className="field" />
-                      <span className="text-neutral-500">até</span>
-                      <input type="time" name={`e-${d}-${i}`} defaultValue={ranges[i]?.endsAt} aria-label={`${WEEKDAYS[d]}, faixa ${i + 1}, fim`} className="field" />
-                    </span>
-                  ))}
-                </fieldset>
-              );
-            })}
+            <WeekHoursEditor
+              mode="schedule"
+              initial={Object.fromEntries([...byDay].map(([d, rs]) => [d, rs.map((r) => ({ start: r.startsAt, end: r.endsAt }))]))}
+              reference={Object.fromEntries(shopHoursRef.map((h) => [h.weekday, { start: h.opensAt, end: h.closesAt }]))}
+            />
           </ActionForm>
         </section>
       )}
@@ -201,17 +192,10 @@ export default async function SchedulePage({
           </p>
           <ActionForm action={saveShopHoursAction} submitLabel="Salvar horário" className="mt-5 grid gap-4">
             <input type="hidden" name="slug" value={slug} />
-            {DAY_ORDER.map((d) => (
-              <fieldset key={d} className="grid items-center gap-2 sm:grid-cols-[110px_1fr]">
-                <legend className="sr-only">{WEEKDAYS[d]}</legend>
-                <span aria-hidden className="text-[15px] font-semibold">{WEEKDAYS[d]}</span>
-                <span className="flex items-center gap-2 sm:max-w-sm">
-                  <input type="time" name={`o-${d}`} defaultValue={hoursByDay.get(d)?.opensAt} aria-label={`${WEEKDAYS[d]}, abre`} className="field" />
-                  <span className="text-neutral-500">até</span>
-                  <input type="time" name={`c-${d}`} defaultValue={hoursByDay.get(d)?.closesAt} aria-label={`${WEEKDAYS[d]}, fecha`} className="field" />
-                </span>
-              </fieldset>
-            ))}
+            <WeekHoursEditor
+              mode="hours"
+              initial={Object.fromEntries([...hoursByDay].map(([d, h]) => [d, [{ start: h.opensAt, end: h.closesAt }]]))}
+            />
             <label className="mt-2 grid gap-1.5 text-sm text-neutral-300 sm:max-w-xs">
               Cliente pode cancelar até quantas horas antes
               <input
