@@ -10,7 +10,7 @@ import { whatsappLink } from "@/lib/integrations";
 import { mediaUrl } from "@/lib/shop/media";
 import { AMENITIES, accentHex, handleOf, mapsUrl, socialUrl } from "@/lib/shop/theme";
 import { MAX_DAYS_AHEAD, availableSlots, isBookableDate } from "@/server/availability";
-import { bookErrorMessage } from "@/server/appointments";
+import { MAX_SERVICES_PER_BOOKING, bookErrorMessage } from "@/server/appointments";
 import { publicShop } from "@/server/shop-page";
 import { ClientShell } from "@/components/layout/ClientShell";
 import { Icon } from "@/components/ui/Icon";
@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 function Step({ n, title, done, children }: { n: number; title: string; done?: string; children: React.ReactNode }) {
   return (
-    <section className="relative pl-12">
+    <section className="relative min-w-0 pl-12">
       <span
         className={`absolute left-0 top-0 flex h-8 w-8 items-center justify-center rounded-full font-display text-lg font-bold ${
           done ? "bg-[var(--accent)] text-ink" : "border border-[var(--accent)] text-[var(--accent)]"
@@ -91,8 +91,25 @@ export default async function ShopPublicPage({ params, searchParams }: Props) {
   const accent = accentHex(shop.accentColor);
   const erro = bookErrorMessage(sp.erro);
 
-  const service = services.find((s) => s.id === sp.servico);
-  const pros = service ? team.filter((m) => m.serviceIds.includes(service.id)) : [];
+  // Vários serviços de uma vez: ?servico=a,b,c. Eles viram um "pacote" com preço e duração somados,
+  // atendido pelo mesmo profissional em sequência.
+  const selected = [...new Set((sp.servico ?? "").split(","))]
+    .map((id) => services.find((s) => s.id === id))
+    .filter((s) => s !== undefined)
+    .slice(0, MAX_SERVICES_PER_BOOKING);
+  const selectedIds = selected.map((s) => s.id);
+  const service = selected.length
+    ? {
+        id: selectedIds.join(","),
+        name: selected.map((s) => s.name).join(" + "),
+        priceCents: selected.reduce((sum, s) => sum + s.priceCents, 0),
+        durationMinutes: selected.reduce((sum, s) => sum + s.durationMinutes, 0),
+      }
+    : undefined;
+  const toggleService = (id: string) =>
+    (selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id].slice(0, MAX_SERVICES_PER_BOOKING)).join(",");
+  // Só aparece quem faz TODOS os serviços escolhidos.
+  const pros = service ? team.filter((m) => selectedIds.every((id) => m.serviceIds.includes(id))) : [];
   // Com um profissional só, ele já vem escolhido.
   const choice =
     sp.profissional === "any" && pros.length > 1
@@ -239,7 +256,7 @@ export default async function ShopPublicPage({ params, searchParams }: Props) {
         <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="grid min-w-0 content-start gap-10">
             {/* ───── Agendamento ───── */}
-            <section id="agendar" className="scroll-mt-24 rounded-3xl border border-ink-600 bg-ink-900/60 p-5 sm:p-7">
+            <section id="agendar" className="min-w-0 scroll-mt-24 rounded-3xl border border-ink-600 bg-ink-900/60 p-5 sm:p-7">
               <h2 className="font-display text-3xl font-bold">Agende seu horário</h2>
               {!p.bookable ? (
                 <p className="mt-4 rounded-xl border border-dashed border-ink-600 p-5 text-neutral-300">
@@ -249,7 +266,14 @@ export default async function ShopPublicPage({ params, searchParams }: Props) {
                 <p className="mt-4 text-neutral-400">Esta barbearia ainda não tem serviços disponíveis.</p>
               ) : (
                 <div className="mt-6 grid gap-8">
-                  <Step n={1} title="Escolha o serviço" done={service ? `${service.name}, ${formatBRL(service.priceCents)}` : undefined}>
+                  <Step
+                    n={1}
+                    title={selected.length > 1 ? "Escolha os serviços" : "Escolha o serviço"}
+                    done={service ? `${service.name}, ${formatBRL(service.priceCents)} · ${service.durationMinutes} min` : undefined}
+                  >
+                    <p className="-mt-1 mb-3 text-sm text-neutral-500">
+                      Toque em mais de um para somar (ex.: corte + barba). Toque de novo para tirar.
+                    </p>
                     <div className="grid gap-5">
                       {[...byCategory].map(([cat, list]) => (
                         <div key={cat}>
@@ -257,9 +281,24 @@ export default async function ShopPublicPage({ params, searchParams }: Props) {
                           <ul className="grid gap-2 sm:grid-cols-2">
                             {list.map((s) => (
                               <li key={s.id}>
-                                <Link href={link({ servico: s.id, profissional: undefined })} scroll={false} aria-current={s.id === service?.id ? "true" : undefined} className={card(s.id === service?.id)}>
+                                <Link
+                                  href={link({ servico: toggleService(s.id), profissional: undefined })}
+                                  scroll={false}
+                                  aria-pressed={selectedIds.includes(s.id)}
+                                  className={card(selectedIds.includes(s.id))}
+                                >
                                   <span className="flex items-start justify-between gap-3">
-                                    <span className="font-semibold">{s.name}</span>
+                                    <span className="flex items-center gap-2 font-semibold">
+                                      <span
+                                        aria-hidden
+                                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
+                                          selectedIds.includes(s.id) ? "border-[var(--accent)] bg-[var(--accent)] text-ink" : "border-ink-600"
+                                        }`}
+                                      >
+                                        {selectedIds.includes(s.id) && <Icon name="check" size={13} strokeWidth={3} />}
+                                      </span>
+                                      {s.name}
+                                    </span>
                                     <span className="font-display text-lg font-bold text-[var(--accent)]">{formatBRL(s.priceCents)}</span>
                                   </span>
                                   {s.description && <span className="mt-0.5 block text-sm text-neutral-400">{s.description}</span>}
@@ -277,6 +316,11 @@ export default async function ShopPublicPage({ params, searchParams }: Props) {
 
                   {service && (
                     <Step n={2} title="Com quem?" done={proName}>
+                      {pros.length === 0 && (
+                        <p className="rounded-xl border border-dashed border-ink-600 p-4 text-sm text-neutral-300">
+                          Nenhum profissional faz todos esses serviços juntos. Tire algum serviço da seleção ou marque em horários separados.
+                        </p>
+                      )}
                       <ul className="flex flex-wrap gap-2">
                         {pros.length > 1 && (
                           <li>
@@ -324,7 +368,7 @@ export default async function ShopPublicPage({ params, searchParams }: Props) {
                           action={bookAction}
                           loggedIn={!!user}
                           nextPath={link({}, "#agendar")}
-                          hidden={{ slug, serviceId: service.id, choice, date }}
+                          hidden={{ slug, serviceIds: service.id, choice, date }}
                           summary={{
                             shopName: shop.name,
                             address,
