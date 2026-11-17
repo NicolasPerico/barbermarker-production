@@ -60,7 +60,7 @@ export function DatePicker({ value, min, max, baseHref, closedWeekdays = [] }: {
         >
           <Icon name="chevronLeft" size={18} />
         </button>
-        <p className="text-sm font-semibold capitalize text-neutral-300">{label}</p>
+        <p className="text-sm font-semibold text-neutral-300 first-letter:uppercase">{label}</p>
         <button
           type="button"
           onClick={() => go(nextWeek)}
