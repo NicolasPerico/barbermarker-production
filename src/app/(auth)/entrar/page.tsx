@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { safeNext } from "@/lib/safe-redirect";
 import { LoginForm } from "./LoginForm";
-import { LoginBackground } from "./LoginBackground";
+import { ModernSignIn } from "@/components/ui/x-modern-stunning-sign-in";
 
 export const metadata: Metadata = { title: "Entrar" };
 
@@ -12,10 +12,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const signup = next === "/painel" ? "/cadastro" : `/cadastro?next=${encodeURIComponent(next)}`;
 
   return (
-    <>
-      <LoginBackground />
-      <h2 className="font-display text-4xl font-bold">Entrar</h2>
-      <p className="mt-2 text-neutral-400">Acesse sua conta para ver a agenda.</p>
+    <ModernSignIn>
       {sp.conta === "excluida" && (
         <p role="status" className="mt-6 rounded-md border border-brass/40 bg-brass/10 px-3.5 py-2.5 text-sm text-brass-300">
           Sua conta foi excluída e seus dados de identificação foram apagados.
@@ -38,6 +35,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           Criar conta
         </Link>
       </p>
-    </>
+    </ModernSignIn>
   );
 }
