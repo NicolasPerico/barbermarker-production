@@ -1,8 +1,10 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { appOrigin } from "@/lib/app-origin";
 import { generateToken, hashToken } from "@/lib/auth/tokens";
 import { invitationTemplate } from "@/lib/email/templates";
 import { enqueueEmail, kickEmailQueue } from "./email-outbox";
+import { notifyUsers } from "./notify";
 import { assertMemberSlotOnAccept, assertProfessionalSlot, LIMIT_MESSAGES, PlanLimitError } from "./billing";
 
 export const INVITE_TTL_DAYS = 7;
@@ -76,6 +78,21 @@ export async function createInvitation(input: {
         after: { email, groupIds: input.groupIds },
       },
     });
+    // Quem já tem conta também vê o convite dentro do sistema (sino e painel), não só no e-mail.
+    const invitee = await tx.user.findFirst({ where: { email, deletedAt: null }, select: { id: true } });
+    if (invitee) {
+      await notifyUsers(tx, [
+        {
+          userId: invitee.id,
+          barbershopId: input.barbershopId,
+          event: "staff.invited",
+          title: "Convite para a equipe",
+          body: `A ${shop.name} convidou você para entrar na equipe. Aceite pelo seu painel.`,
+          dedupeKey: `invite:${inv.id}:notice`,
+          link: "/painel",
+        },
+      ]);
+    }
     await enqueueEmail(tx, {
       to: email,
       content: invitationTemplate({ shopName: shop.name, role: "PROFESSIONAL", url, days: INVITE_TTL_DAYS }),
@@ -97,14 +114,66 @@ export async function createInvitation(input: {
 
 export type AcceptResult =
   | { ok: true; slug: string }
-  | { ok: false; reason: "invalid" | "used" | "expired" | "wrong_email" | "shop_unavailable" | "limit" };
+  | { ok: false; reason: "invalid" | "used" | "expired" | "wrong_email" | "shop_unavailable" | "limit" | "unverified" };
 
-/** Aceita um convite. O "claim" por updateMany garante que dois cliques simultâneos não aceitem duas vezes. */
+const acceptInclude = { groups: true, barbershop: { select: { slug: true, status: true } } } as const;
+
+/** Aceita um convite pelo link do e-mail. O token prova que a pessoa recebeu o e-mail. */
 export async function acceptInvitation(token: string, user: { id: string; email: string }): Promise<AcceptResult> {
-  const inv = await db.invitation.findUnique({
-    where: { tokenHash: hashToken(token) },
-    include: { groups: true, barbershop: { select: { slug: true, status: true } } },
+  const inv = await db.invitation.findUnique({ where: { tokenHash: hashToken(token) }, include: acceptInclude });
+  return acceptLoaded(inv, user);
+}
+
+/**
+ * Aceita um convite de dentro do sistema (painel), sem o link do e-mail.
+ * Sem token, a posse do e-mail é provada pela confirmação de e-mail da conta.
+ */
+export async function acceptInvitationById(
+  id: string,
+  user: { id: string; email: string; emailVerifiedAt: Date | null },
+): Promise<AcceptResult> {
+  if (!user.emailVerifiedAt) return { ok: false, reason: "unverified" };
+  const inv = await db.invitation.findUnique({ where: { id }, include: acceptInclude });
+  return acceptLoaded(inv, user);
+}
+
+/** Recusa um convite endereçado ao e-mail da pessoa logada. */
+export async function declineInvitation(id: string, user: { id: string; email: string }): Promise<boolean> {
+  const inv = await db.invitation.findUnique({ where: { id }, select: { id: true, email: true, barbershopId: true } });
+  if (!inv || inv.email.toLowerCase() !== user.email.toLowerCase()) return false;
+  const r = await db.invitation.updateMany({ where: { id: inv.id, status: "PENDING" }, data: { status: "CANCELED" } });
+  if (r.count === 1) {
+    await db.auditLog.create({
+      data: {
+        barbershopId: inv.barbershopId,
+        actorId: user.id,
+        action: "staff.invite.decline",
+        resourceType: "Invitation",
+        resourceId: inv.id,
+      },
+    });
+  }
+  return r.count === 1;
+}
+
+/** Convites pendentes e válidos para o e-mail da pessoa (mostrados no painel e em "Meus agendamentos"). */
+export async function pendingInvitationsFor(email: string) {
+  return db.invitation.findMany({
+    where: {
+      email: email.trim().toLowerCase(),
+      status: "PENDING",
+      expiresAt: { gt: new Date() },
+      barbershop: { status: "ACTIVE" },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, role: true, expiresAt: true, barbershop: { select: { name: true, city: true } } },
   });
+}
+
+type LoadedInvitation = Prisma.InvitationGetPayload<{ include: typeof acceptInclude }> | null;
+
+/** O "claim" por updateMany garante que dois cliques simultâneos não aceitem duas vezes. */
+async function acceptLoaded(inv: LoadedInvitation, user: { id: string; email: string }): Promise<AcceptResult> {
   if (!inv) return { ok: false, reason: "invalid" };
   if (inv.status !== "PENDING") return { ok: false, reason: "used" };
   if (inv.expiresAt < new Date()) {

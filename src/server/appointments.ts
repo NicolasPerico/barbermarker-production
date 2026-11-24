@@ -51,10 +51,17 @@ const MY_APPOINTMENTS = { label: "Ver meus agendamentos", path: "/meus-agendamen
 
 // ───────────── Criar ─────────────
 
+/** Máximo de serviços marcados de uma vez (ex.: corte + barba + sobrancelha). */
+export const MAX_SERVICES_PER_BOOKING = 5;
+
+/**
+ * Cria o agendamento. Com vários serviços, eles são marcados em sequência com o mesmo profissional
+ * (um atendimento por serviço, um logo após o outro), e o horário precisa caber a duração somada.
+ */
 export async function createAppointment(i: {
   barbershopId: string;
   clientId: string;
-  serviceId: string;
+  serviceIds: string[];
   membershipId: string;
   date: string;
   time: string;
@@ -74,20 +81,26 @@ export async function createAppointment(i: {
   if (!(await shopWritable(shop.id))) return { ok: false, code: "shop" };
   if (!isBookableDate(i.date, shop.timezone, now)) return { ok: false, code: "date" };
 
-  const [service, pro, client] = await Promise.all([
-    db.service.findFirst({ where: { id: i.serviceId, barbershopId: shop.id, active: true } }),
-    // O profissional precisa estar ativo NESTA barbearia e habilitado para ESTE serviço.
+  const serviceIds = [...new Set(i.serviceIds.filter(Boolean))];
+  if (serviceIds.length === 0 || serviceIds.length > MAX_SERVICES_PER_BOOKING) return { ok: false, code: "unavailable" };
+
+  const [found, pro, client] = await Promise.all([
+    db.service.findMany({ where: { id: { in: serviceIds }, barbershopId: shop.id, active: true } }),
+    // O profissional precisa estar ativo NESTA barbearia e habilitado para TODOS os serviços escolhidos.
     db.membership.findFirst({
-      where: { id: i.membershipId, barbershopId: shop.id, status: "ACTIVE", services: { some: { serviceId: i.serviceId } } },
-      select: { id: true, userId: true, displayName: true, user: { select: { name: true } } },
+      where: { id: i.membershipId, barbershopId: shop.id, status: "ACTIVE" },
+      select: { id: true, userId: true, displayName: true, user: { select: { name: true } }, services: { select: { serviceId: true } } },
     }),
     db.user.findUnique({ where: { id: i.clientId }, select: { name: true } }),
   ]);
-  if (!service || !pro || !client) return { ok: false, code: "unavailable" };
+  // Mantém a ordem escolhida pelo cliente.
+  const services = serviceIds.map((id) => found.find((s) => s.id === id)).filter((s) => s !== undefined);
+  if (services.length !== serviceIds.length || !pro || !client) return { ok: false, code: "unavailable" };
+  if (!serviceIds.every((id) => pro.services.some((s) => s.serviceId === id))) return { ok: false, code: "unavailable" };
   if (pro.userId === i.clientId) return { ok: false, code: "self" };
 
+  const totalMinutes = services.reduce((sum, s) => sum + s.durationMinutes, 0);
   const startsAt = zonedToUtc(i.date, i.time, shop.timezone);
-  const endsAt = new Date(+startsAt + service.durationMinutes * 60_000);
 
   try {
     const created = await db.$transaction(async (tx) => {
@@ -99,30 +112,45 @@ export async function createAppointment(i: {
         barbershopId: shop.id,
         timezone: shop.timezone,
         membershipId: pro.id,
-        durationMin: service.durationMinutes,
+        durationMin: totalMinutes,
         date: i.date,
         now,
       });
       if (!slots.some((s) => +s === +startsAt)) throw new SlotTaken();
-      await assertAppointmentSlot(tx, shop.id, shop.timezone, startsAt);
 
-      const appt = await tx.appointment.create({
-        data: {
-          barbershopId: shop.id,
-          clientId: i.clientId,
-          professionalId: pro.id,
-          serviceId: service.id,
-          startsAt,
-          endsAt,
-          status: "CONFIRMED",
-          priceCentsSnapshot: service.priceCents,
-          durationSnapshot: service.durationMinutes,
-          notes: i.notes ?? null,
-        },
-      });
-      await tx.appointmentHistory.create({
-        data: { appointmentId: appt.id, toStatus: "CONFIRMED", actorId: i.clientId, note: "Agendado pelo cliente" },
-      });
+      // Um atendimento por serviço, em sequência: a agenda, as vendas e os relatórios continuam por serviço.
+      const ids: string[] = [];
+      let cursor = startsAt;
+      for (const service of services) {
+        await assertAppointmentSlot(tx, shop.id, shop.timezone, cursor);
+        const endsAt = new Date(+cursor + service.durationMinutes * 60_000);
+        const appt = await tx.appointment.create({
+          data: {
+            barbershopId: shop.id,
+            clientId: i.clientId,
+            professionalId: pro.id,
+            serviceId: service.id,
+            startsAt: cursor,
+            endsAt,
+            status: "CONFIRMED",
+            priceCentsSnapshot: service.priceCents,
+            durationSnapshot: service.durationMinutes,
+            notes: i.notes ?? null,
+          },
+        });
+        await tx.appointmentHistory.create({
+          data: {
+            appointmentId: appt.id,
+            toStatus: "CONFIRMED",
+            actorId: i.clientId,
+            note: services.length > 1 ? `Agendado pelo cliente (${services.length} serviços em sequência)` : "Agendado pelo cliente",
+          },
+        });
+        ids.push(appt.id);
+        cursor = endsAt;
+      }
+      const appt = { id: ids[0] };
+      const service = { name: services.map((s) => s.name).join(" + ") };
       const when = `${fmtDayShort(startsAt, shop.timezone)} às ${fmtTime(startsAt, shop.timezone)}`;
       const proName = pro.displayName ?? pro.user.name;
       const emails = await notifyUsers(tx, [
@@ -190,14 +218,15 @@ async function apply(appt: Loaded, to: Status, actorId: string, now: Date, note?
     if (to === "CANCELED") {
       const tz = appt.barbershop.timezone;
       const body = `${appt.service.name} na ${appt.barbershop.name}, ${fmtDayShort(appt.startsAt, tz)} às ${fmtTime(appt.startsAt, tz)}.`;
-      const recipients = [appt.clientId, appt.professional.userId].filter((u) => u !== actorId);
+      // Todos os envolvidos são avisados, inclusive quem cancelou (fica como comprovante do cancelamento).
+      const recipients = [appt.clientId, appt.professional.userId];
       emails = await notifyUsers(
         tx,
         [...new Set(recipients)].map((userId) => ({
           userId,
           barbershopId: appt.barbershopId,
           event: "appointment.canceled",
-          title: "Agendamento cancelado",
+          title: userId === actorId ? "Você cancelou um agendamento" : "Agendamento cancelado",
           body,
           dedupeKey: `appt:${appt.id}:canceled`,
           email: {
