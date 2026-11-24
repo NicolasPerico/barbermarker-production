@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/Logo";
+import { AuthFrame } from "@/components/layout/AuthFrame";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
-  return (
+  const standard = (
     <main className="auth-layout relative isolate grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
       <section className="auth-brand relative hidden overflow-hidden border-r border-ink-700 bg-ink-900 p-12 lg:flex lg:flex-col lg:justify-between">
         <Logo />
@@ -31,4 +32,5 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </section>
     </main>
   );
+  return <AuthFrame standard={standard}>{children}</AuthFrame>;
 }
