@@ -10,6 +10,7 @@ import { LegalFooter } from "@/components/legal/LegalFooter";
 import { pendingConsents } from "@/server/privacy";
 import { ProjectDeck } from "@/components/ui/scroll-stacking-cards";
 import { mediaUrl } from "@/lib/shop/media";
+import styles from "./painel.module.css";
 
 export const metadata: Metadata = { title: "Suas barbearias" };
 
@@ -41,38 +42,42 @@ export default async function PanelPage() {
   }
 
   return (
-    <>
-      <header className="flex flex-wrap items-center gap-5 border-b border-ink-700 px-5 py-6">
-        <Link href="/painel" aria-label="Início">
+    <div className={styles.screen}>
+      <div className={styles.scene} aria-hidden="true">
+        <div className={styles.light} />
+      </div>
+      <header className={styles.header}>
+        <Link href="/painel" aria-label="Início" className={styles.logo}>
           <Logo compact />
         </Link>
         <PanelNav isPlatformAdmin={user.isPlatformAdmin} />
       </header>
 
-      <main className="w-full">
-      <div className="mx-auto max-w-6xl px-5 pt-10">
-      <h1 className="font-display text-4xl font-bold">Olá, {user.name.split(" ")[0]}</h1>
-      <p className="mt-2 text-neutral-400">{memberships.length ? "Escolha a barbearia que deseja acessar." : "Suas barbearias aparecem aqui."}</p>
-      </div>
-
-      {memberships.length === 0 ? (
-        <div className="mx-auto mt-8 max-w-3xl rounded-lg border border-dashed border-ink-600 p-8">
-          <p className="text-lg text-bone">Você ainda não está em nenhuma barbearia.</p>
-          <p className="mt-2 text-neutral-400">
-            Para trabalhar em uma, peça o link de convite ao proprietário. Para cortar o cabelo,{" "}
-            <Link href="/barbearias" className="text-brass-300 underline underline-offset-4">escolha uma barbearia</Link>.
-          </p>
+      <main className={styles.main}>
+        <div className={styles.intro}>
+          <h1>Olá, {user.name.split(" ")[0]}.</h1>
+          <p>{memberships.length ? "Escolha a barbearia que deseja acessar." : "Suas barbearias aparecem aqui."}</p>
         </div>
-      ) : (
-        <ProjectDeck projects={memberships.map((m) => ({
-          name: m.barbershop.name,
-          location: [m.barbershop.city, m.barbershop.state].filter(Boolean).join(" / ") || "Localização não informada",
-          role: m.role === "OWNER" ? "Proprietário" : "Profissional",
-          url: `/b/${m.barbershop.slug}`,
-          image: mediaUrl(m.barbershop.coverImageId ?? m.barbershop.logoImageId),
-        }))} />
-      )}
+
+        {memberships.length === 0 ? (
+          <div className={styles.empty}>
+            <p>Você ainda não está em nenhuma barbearia.</p>
+            <p>
+              Para trabalhar em uma, peça o link de convite ao proprietário. Para cortar o cabelo,{" "}
+              <Link href="/barbearias">escolha uma barbearia</Link>.
+            </p>
+          </div>
+        ) : (
+          <ProjectDeck projects={memberships.map((m) => ({
+            name: m.barbershop.name,
+            location: [m.barbershop.city, m.barbershop.state].filter(Boolean).join(" / ") || "Localização não informada",
+            role: m.role === "OWNER" ? "Proprietário" : "Profissional",
+            url: `/b/${m.barbershop.slug}`,
+            image: mediaUrl(m.barbershop.coverImageId ?? m.barbershop.logoImageId),
+          }))} />
+        )}
       </main>
-    </>
+      <footer className={styles.footer}>NPEX Digital Solutions</footer>
+    </div>
   );
 }

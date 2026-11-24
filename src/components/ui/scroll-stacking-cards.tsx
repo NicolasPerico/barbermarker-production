@@ -1,9 +1,9 @@
 "use client";
 
 // Adaptado de Project Deck, de Aakash Mehra, para as barbearias do painel.
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "motion/react";
+import { motion, useMotionValueEvent, useScroll, useSpring, useTransform, type MotionValue } from "motion/react";
 import { ArrowUpRight, MapPin, Scissors } from "lucide-react";
 import styles from "./scroll-stacking-cards.module.css";
 
@@ -17,10 +17,19 @@ export type ShopCard = {
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 const arrived = (i: number, v: number, count: number) => i === 0 ? 1 : 1 - (1 - clamp((v * Math.max(1, count - 1) - i + 1) / 0.72)) ** 3;
+const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
+const getReducedMotion = () => window.matchMedia(reducedMotionQuery).matches;
+const getServerReducedMotion = () => false;
+const subscribeReducedMotion = (onChange: () => void) => {
+  const preference = window.matchMedia(reducedMotionQuery);
+  preference.addEventListener("change", onChange);
+  return () => preference.removeEventListener("change", onChange);
+};
 
 export function ProjectDeck({ projects }: { projects: ShopCard[] }) {
   const ref = useRef<HTMLElement>(null);
-  const reduced = useReducedMotion();
+  // O snapshot inicial deve coincidir com o servidor; o CSS já respeita a preferência antes da hidratação.
+  const reduced = useSyncExternalStore(subscribeReducedMotion, getReducedMotion, getServerReducedMotion);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end end"] });
   const progress = useSpring(scrollYProgress, { stiffness: 380, damping: 48, mass: 0.35 });
   const [active, setActive] = useState(0);
