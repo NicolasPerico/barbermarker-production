@@ -567,4 +567,5 @@ Enquanto faltar algum, as páginas mostram um aviso amarelo no lugar do dado, e 
 10. LGPD: documentos, aceite, direitos do titular e retenção
 #   b a r b e r m a r k e r - p r o d u c t i o n  
  #   b a r b e r m a r k e r - p r o d u c t i o n  
+ #   b a r b e r m a r k e r - p r o d u c t i o n  
  
