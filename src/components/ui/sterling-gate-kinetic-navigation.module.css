@@ -52,6 +52,7 @@
 .information { position: relative; align-self: stretch; display: flex; align-items: center; min-height: 370px; }
 .ambient { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .shapes { position: absolute; width: 120%; height: 100%; right: -25%; top: 0; fill: currentColor; color: #ff7518; opacity: 0.095; }
+.centeredLogo { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.095; }
 .copy { position: relative; padding: 32px 0; }
 .copy h3 { max-width: 380px; font-family: var(--font-display), sans-serif; font-weight: 600; font-size: clamp(30px, 3.1vw, 42px); line-height: 1.1; text-wrap: balance; }
 .copy p { margin-top: 24px; color: #d4d4d4; line-height: 1.75; font-size: 15px; }

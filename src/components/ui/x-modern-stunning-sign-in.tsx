@@ -2,8 +2,17 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import Link from "next/link";
+import localFont from "next/font/local";
 import { LogoMark } from "@/components/brand/Logo";
 import styles from "./x-modern-stunning-sign-in.module.css";
+
+const headline = localFont({
+  src: [
+    { path: "./fonts/instrument-serif/InstrumentSerif-Regular.ttf", weight: "400", style: "normal" },
+    { path: "./fonts/instrument-serif/InstrumentSerif-Italic.ttf", weight: "400", style: "italic" },
+  ],
+  display: "swap",
+});
 
 /** Cenário adaptado da referência X Modern Sign In, com a identidade BarberMarker. */
 export function ModernSignIn({ children }: { children: ReactNode }) {
@@ -48,7 +57,6 @@ export function ModernSignIn({ children }: { children: ReactNode }) {
       <div className={styles.scene} aria-hidden="true">
         <div className={styles.floor} />
         <div className={styles.beam}><i /></div>
-        <div className={styles.rings}><i /><i /><i /></div>
         <div className={styles.vignette} />
         <svg className={styles.grain}>
           <filter id={grainId}><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves={2} stitchTiles="stitch" /></filter>
@@ -65,9 +73,7 @@ export function ModernSignIn({ children }: { children: ReactNode }) {
       </div>
 
       <div className={styles.content}>
-        <p className={styles.brand}>BarberMarker</p>
-        <h1 className={styles.title}>Sua agenda começa aqui.</h1>
-        <p className={styles.subtitle}>Entre na sua conta e cuide dos próximos horários.</p>
+        <h1 className={`${styles.title} ${headline.className}`}>Um novo jeito de <em>barbear</em></h1>
         <div className={styles.form}>{children}</div>
         <nav aria-label="Documentos legais" className={styles.legal}>
           <Link href="/termos">Termos de Uso</Link>

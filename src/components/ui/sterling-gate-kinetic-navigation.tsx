@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { LogoMark } from "@/components/brand/Logo";
 import gsap from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 import styles from "./sterling-gate-kinetic-navigation.module.css";
@@ -16,11 +17,11 @@ const sections = [
 
 function AmbientShapes({ index }: { index: number }) {
   return (
-    <svg viewBox="0 0 400 400" className={styles.shapes} aria-hidden="true">
+    <svg viewBox={index === 3 ? "12.25 11.61 400 400" : "0 0 400 400"} className={index === 3 ? styles.centeredLogo : styles.shapes} aria-hidden="true">
       {index === 0 && <>{[70, 140, 230].map((r) => <circle key={r} data-shape-element cx="250" cy="190" r={r} fill="none" stroke="currentColor" strokeWidth="24" />)}</>}
       {index === 1 && <>{[140, 210, 280].map((y) => <path key={y} data-shape-element d={`M-50 ${y} Q60 ${y - 130} 190 ${y} T450 ${y}`} fill="none" stroke="currentColor" strokeWidth="30" />)}</>}
       {index === 2 && <>{Array.from({ length: 16 }, (_, i) => <circle key={i} data-shape-element cx={70 + (i % 4) * 86} cy={70 + Math.floor(i / 4) * 86} r="15" />)}</>}
-      {index === 3 && <><path data-shape-element d="M40 40H220L340 160V230H260V190L190 120H120V250H40Z" /><path data-shape-element d="M360 360H180L60 240V170H140V210L210 280H280V150H360Z" /></>}
+      {index === 3 && <g data-shape-element><LogoMark size={400} /></g>}
       {index === 4 && <>{[0, 100, 200].map((x) => <path key={x} data-shape-element d={`M${x - 100} 0L${x + 300} 400`} stroke="currentColor" strokeWidth="36" />)}</>}
     </svg>
   );
