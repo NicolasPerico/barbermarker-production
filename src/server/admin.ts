@@ -99,6 +99,7 @@ export async function systemInfo() {
   const env = (k: string) => !!process.env[k]?.trim();
   const dbUrl = process.env.DATABASE_URL ?? "";
   const mem = process.memoryUsage();
+  const emailKind = process.env.EMAIL_TRANSPORT ?? (process.env.NODE_ENV === "production" ? "" : "console");
 
   return {
     latencyMs,
@@ -120,21 +121,113 @@ export async function systemInfo() {
       platform: `${process.platform} ${process.arch}`,
     },
     config: [
-      { key: "APP_URL", ok: env("APP_URL"), value: process.env.APP_URL ?? null, need: "obrigatório em produção (links dos e-mails)" },
-      { key: "EMAIL_TRANSPORT", ok: env("EMAIL_TRANSPORT"), value: process.env.EMAIL_TRANSPORT ?? "console", need: "resend em produção" },
-      { key: "RESEND_API_KEY", ok: env("RESEND_API_KEY"), value: null, need: "com EMAIL_TRANSPORT=resend" },
-      { key: "EMAIL_FROM", ok: env("EMAIL_FROM"), value: process.env.EMAIL_FROM ?? null, need: "remetente com domínio verificado" },
-      { key: "CRON_SECRET", ok: env("CRON_SECRET"), value: null, need: "protege /api/cron" },
-      { key: "RATE_LIMIT_STORE", ok: true, value: process.env.RATE_LIMIT_STORE ?? "db", need: "db com mais de uma instância" },
-      { key: "LEGAL_CNPJ", ok: env("LEGAL_CNPJ"), value: process.env.LEGAL_CNPJ ?? null, need: "aparece nos Termos e na Política (LGPD)" },
-      { key: "LEGAL_ADDRESS", ok: env("LEGAL_ADDRESS"), value: null, need: "endereço do controlador nos documentos" },
-      { key: "DPO_NAME / DPO_EMAIL", ok: env("DPO_NAME") && env("DPO_EMAIL"), value: process.env.DPO_EMAIL ?? null, need: "encarregado de dados, obrigatório (LGPD art. 41)" },
-      { key: "PAYMENT_GATEWAY", ok: env("PAYMENT_GATEWAY"), value: process.env.PAYMENT_GATEWAY ?? null, need: "asaas para cobrar a assinatura automaticamente" },
-      { key: "ASAAS_API_KEY", ok: env("ASAAS_API_KEY") || process.env.PAYMENT_GATEWAY !== "asaas", value: null, need: "chave da conta Asaas" },
-      { key: "ASAAS_ENV", ok: true, value: process.env.ASAAS_ENV ?? "sandbox", need: "production quando for cobrar de verdade" },
-      { key: "ASAAS_WEBHOOK_TOKEN", ok: env("ASAAS_WEBHOOK_TOKEN") || process.env.PAYMENT_GATEWAY !== "asaas", value: null, need: "o mesmo token cadastrado no webhook do Asaas" },
-      { key: "connection_limit", ok: /connection_limit=\d+/.test(dbUrl), value: dbUrl.match(/connection_limit=(\d+)/)?.[1] ?? null, need: "recomendado no DATABASE_URL em produção" },
-    ],
+  {
+    key: "APP_URL",
+    ok: env("APP_URL"),
+    value: process.env.APP_URL ?? null,
+    need: "obrigatório em produção (links dos e-mails)",
+  },
+  {
+    key: "EMAIL_TRANSPORT",
+    ok:
+      (emailKind === "smtp" &&
+        env("SMTP_USER") &&
+        env("SMTP_PASS") &&
+        env("EMAIL_FROM")) ||
+      (emailKind === "resend" &&
+        env("RESEND_API_KEY") &&
+        env("EMAIL_FROM")) ||
+      (emailKind === "console" && process.env.NODE_ENV !== "production"),
+    value: emailKind || null,
+    need: "smtp ou resend em produção",
+  },
+  {
+    key: "SMTP_USER",
+    ok: emailKind !== "smtp" || env("SMTP_USER"),
+    value: process.env.SMTP_USER ?? null,
+    need: "conta Gmail do transporte SMTP",
+  },
+  {
+    key: "SMTP_PASS",
+    ok: emailKind !== "smtp" || env("SMTP_PASS"),
+    value: null,
+    need: "senha de aplicativo do Gmail",
+  },
+  {
+    key: "RESEND_API_KEY",
+    ok: emailKind !== "resend" || env("RESEND_API_KEY"),
+    value: null,
+    need: "chave do Resend quando esse transporte estiver ativo",
+  },
+  {
+    key: "EMAIL_FROM",
+    ok: env("EMAIL_FROM"),
+    value: process.env.EMAIL_FROM ?? null,
+    need: "remetente configurado",
+  },
+  {
+    key: "CRON_SECRET",
+    ok: env("CRON_SECRET"),
+    value: null,
+    need: "protege /api/cron",
+  },
+  {
+    key: "RATE_LIMIT_STORE",
+    ok: true,
+    value: process.env.RATE_LIMIT_STORE ?? "db",
+    need: "db com mais de uma instância",
+  },
+  {
+    key: "LEGAL_CNPJ",
+    ok: env("LEGAL_CNPJ"),
+    value: process.env.LEGAL_CNPJ ?? null,
+    need: "aparece nos Termos e na Política (LGPD)",
+  },
+  {
+    key: "LEGAL_ADDRESS",
+    ok: env("LEGAL_ADDRESS"),
+    value: null,
+    need: "endereço do controlador nos documentos",
+  },
+  {
+    key: "DPO_NAME / DPO_EMAIL",
+    ok: env("DPO_NAME") && env("DPO_EMAIL"),
+    value: process.env.DPO_EMAIL ?? null,
+    need: "encarregado de dados, obrigatório (LGPD art. 41)",
+  },
+  {
+    key: "PAYMENT_GATEWAY",
+    ok: env("PAYMENT_GATEWAY"),
+    value: process.env.PAYMENT_GATEWAY ?? null,
+    need: "asaas para cobrar a assinatura automaticamente",
+  },
+  {
+    key: "ASAAS_API_KEY",
+    ok: env("ASAAS_API_KEY") || process.env.PAYMENT_GATEWAY !== "asaas",
+    value: null,
+    need: "chave da conta Asaas",
+  },
+  {
+    key: "ASAAS_ENV",
+    ok: true,
+    value: process.env.ASAAS_ENV ?? "sandbox",
+    need: "production quando for cobrar de verdade",
+  },
+  {
+    key: "ASAAS_WEBHOOK_TOKEN",
+    ok:
+      env("ASAAS_WEBHOOK_TOKEN") ||
+      process.env.PAYMENT_GATEWAY !== "asaas",
+    value: null,
+    need: "o mesmo token cadastrado no webhook do Asaas",
+  },
+  {
+    key: "connection_limit",
+    ok: /connection_limit=\d+/.test(dbUrl),
+    value: dbUrl.match(/connection_limit=(\d+)/)?.[1] ?? null,
+    need: "recomendado no DATABASE_URL em produção",
+  },
+],
   };
 }
 
